@@ -1,0 +1,1297 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dividi audio</title>
+<style>
+  :root{
+    --bg:#0b1017;
+    --panel:#111a24;
+    --line:#22303d;
+    --text:#e7eef5;
+    --muted:#8ba0b3;
+    --accent:#22d3ee;
+    --accent-2:#67e8f9;
+    --ok:#4ade80;
+    --err:#fb7185;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(34,211,238,.10), transparent 60%),
+      radial-gradient(900px 500px at 110% 5%, rgba(129,140,248,.10), transparent 55%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:780px;margin:0 auto;padding:38px 20px 28px}
+  header h1{font-size:clamp(26px,4vw,34px);margin:0 0 8px;letter-spacing:-.02em}
+  header p{margin:0 0 26px;color:var(--muted);font-size:15px;line-height:1.5;max-width:60ch}
+  .card{
+    background:linear-gradient(180deg,#131d27,#0f1720);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:20px;
+    margin-bottom:16px;
+    box-shadow:0 18px 40px -28px #000;
+  }
+  .hidden{display:none !important}
+
+  .dropzone{
+    border:2px dashed #2b3c4b;
+    border-radius:14px;
+    padding:36px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease, transform .15s ease;
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+  }
+  .dropzone:hover,.dropzone:focus-visible{border-color:rgba(34,211,238,.6);background:rgba(34,211,238,.05);outline:none}
+  .dropzone.drag{border-color:var(--accent);background:rgba(34,211,238,.09);transform:scale(.995)}
+  .dropzone svg{width:34px;height:34px;color:var(--accent);opacity:.9}
+  .dropzone strong{font-size:15px;font-weight:600}
+  .dropzone span{font-size:12.5px;color:var(--muted)}
+
+  .fileinfo{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .fileinfo .name{font-weight:600;font-size:14.5px;word-break:break-all}
+  .fileinfo .meta{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .fileinfo .grow{flex:1;min-width:180px}
+
+  button{font-family:inherit}
+  .primary{
+    border:0;border-radius:12px;padding:13px 20px;font-size:14px;font-weight:700;
+    color:#04222a;background:linear-gradient(180deg,var(--accent-2),var(--accent));
+    cursor:pointer;transition:filter .15s ease, transform .05s ease;
+  }
+  .primary:hover{filter:brightness(1.08)}
+  .primary:active{transform:translateY(1px)}
+  .primary:disabled{opacity:.55;cursor:not-allowed;filter:none}
+  .ghost{
+    background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:11px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;
+    transition:border-color .15s ease,color .15s ease,background .15s ease;
+  }
+  .ghost:hover{border-color:rgba(34,211,238,.5);color:var(--text);background:rgba(34,211,238,.06)}
+  .ghost.sq{width:40px;height:40px;padding:0;font-size:18px;line-height:1}
+
+  canvas{width:100%;height:120px;display:block;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,#0a1219,#0d1721);margin-bottom:18px}
+
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .controls label{font-size:14px;font-weight:600}
+  .counter{display:flex;align-items:center;gap:8px}
+  .counter input{
+    width:66px;text-align:center;font-size:18px;font-weight:700;color:var(--text);
+    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:8px 4px;
+    font-family:inherit;
+  }
+  .counter input:focus{outline:none;border-color:rgba(34,211,238,.6)}
+  .hint{font-size:12.5px;color:var(--muted);margin:10px 0 18px;line-height:1.5}
+  .status{font-size:13px;margin:14px 0 0;min-height:18px;color:var(--muted)}
+  .status.ok{color:var(--ok)}
+  .status.err{color:var(--err)}
+
+  .results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .results-head h2{font-size:15px;margin:0;letter-spacing:-.01em}
+  ol.parts{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:8px;max-height:400px;overflow:auto}
+  ol.parts li{
+    display:grid;grid-template-columns:28px 1fr auto auto;gap:12px;align-items:center;
+    padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05);
+  }
+  .num{width:26px;height:26px;border-radius:8px;background:rgba(34,211,238,.14);color:var(--accent-2);
+    display:grid;place-items:center;font-size:12px;font-weight:700}
+  .pname{font-size:13.5px;color:#cfe0ee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .psize{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .dl{text-decoration:none;font-size:13px;font-weight:600;color:var(--accent-2);
+    padding:7px 12px;border:1px solid rgba(34,211,238,.35);border-radius:9px;white-space:nowrap}
+  .dl:hover{background:rgba(34,211,238,.1)}
+  footer{max-width:780px;margin:0 auto;padding:0 20px 32px;font-size:12px;color:#61788c;text-align:center}
+  @media (max-width:560px){
+    ol.parts li{grid-template-columns:28px 1fr auto}
+    .psize{display:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dividi audio</h1>
+    <p>Carica un file audio, scegli in quante parti dividerlo e scarica le parti numerate. Tutto avviene nel browser.</p>
+  </header>
+
+  <section class="card" id="dropCard">
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Scegli o trascina un file audio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/>
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+      </svg>
+      <strong>Trascina qui il file audio</strong>
+      <span>oppure clicca per sceglierlo · mp3, wav, m4a, ogg, flac</span>
+      <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.opus,.webm" hidden>
+    </div>
+
+    <div class="fileinfo hidden" id="fileInfo">
+      <div class="grow">
+        <div class="name" id="fileName"></div>
+        <div class="meta" id="fileMeta"></div>
+      </div>
+      <button class="ghost" id="resetBtn" type="button">Cambia file</button>
+    </div>
+    <p class="status" id="errorMsg" role="alert"></p>
+  </section>
+
+  <section class="card hidden" id="splitCard">
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <div class="controls">
+      <label for="countInput">Numero di parti</label>
+      <div class="counter">
+        <button class="ghost sq" id="minus" type="button" aria-label="Una parte in meno">&minus;</button>
+        <input id="countInput" type="number" min="2" max="50" step="1" value="4" inputmode="numeric">
+        <button class="ghost sq" id="plus" type="button" aria-label="Una parte in più">+</button>
+      </div>
+    </div>
+    <p class="hint" id="hint"></p>
+    <button class="primary" id="splitBtn" type="button">Dividi e prepara il download</button>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <div class="results-head">
+      <h2 id="resultTitle">Parti pronte</h2>
+      <button class="primary" id="downloadAll" type="button">Scarica tutte</button>
+    </div>
+    <ol class="parts" id="partList"></ol>
+  </section>
+</main>
+
+<footer>Il file resta sul tuo computer: nessun upload su server.</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var el = function (id) { return document.getElementById(id); };
+
+  var dropzone = el('dropzone');
+  var fileInput = el('fileInput');
+  var fileInfo = el('fileInfo');
+  var fileName = el('fileName');
+  var fileMeta = el('fileMeta');
+  var resetBtn = el('resetBtn');
+  var splitCard = el('splitCard');
+  var canvas = el('wave');
+  var countInput = el('countInput');
+  var minus = el('minus');
+  var plus = el('plus');
+  var hint = el('hint');
+  var splitBtn = el('splitBtn');
+  var statusEl = el('status');
+  var resultCard = el('resultCard');
+  var resultTitle = el('resultTitle');
+  var partList = el('partList');
+  var downloadAll = el('downloadAll');
+  var errorMsg = el('errorMsg');
+
+  var state = { file: null, buffer: null, peaks: null, mode: 'wav', m4a: null, base: 'audio', parts: [], urls: [] };
+  var audioCtx = null;
+  var busy = false;
+
+  var tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+
+  function fmtSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    var units = ['KB', 'MB', 'GB'];
+    var value = bytes;
+    var i = -1;
+    do { value /= 1024; i++; } while (value >= 1024 && i < units.length - 1);
+    return (value >= 10 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[i];
+  }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, sec || 0);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = Math.floor(sec % 60);
+    if (h > 0) return h + ':' + pad(m) + ':' + pad(s);
+    return m + ':' + pad(s);
+  }
+
+  function getCount() {
+    var n = parseInt(countInput.value, 10);
+    if (!isFinite(n)) n = 4;
+    n = Math.round(n);
+    n = Math.max(2, Math.min(50, n));
+    if (state.mode === 'm4a' && state.m4a) {
+      n = Math.max(2, Math.min(n, state.m4a.sampleCount));
+    } else if (state.buffer) {
+      n = Math.max(2, Math.min(n, state.buffer.length));
+    }
+    return n;
+  }
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  /* ---------- caricamento file ---------- */
+
+  function chooseFile() { fileInput.click(); }
+
+  function isAudio(file) {
+    return /^audio\//.test(file.type || '') ||
+      /\.(mp3|wav|wave|m4a|aac|ogg|oga|opus|flac|weba|webm|aiff?)$/i.test(file.name || '');
+  }
+
+  var MAX_SECONDS = 1800;
+
+  function probeDuration(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var audio = document.createElement('audio');
+      var done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        audio.removeAttribute('src');
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        resolve(value);
+      }
+      audio.preload = 'metadata';
+      audio.addEventListener('loadedmetadata', function () {
+        var d = audio.duration;
+        finish(isFinite(d) && d > 0 ? d : null);
+      });
+      audio.addEventListener('error', function () { finish(null); });
+      setTimeout(function () { finish(null); }, 8000);
+      audio.src = url;
+    });
+  }
+
+  function baseName(name) {
+    return (name || 'audio').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'audio';
+  }
+
+  function looksLikeMp4(file) {
+    return /\.(m4a|m4b|mp4|m4v|m4p)$/i.test(file.name || '') ||
+      /^(audio|video)\/(mp4|x-m4a|m4a)$/i.test(file.type || '');
+  }
+
+  function setupM4a(file, raw, parsed) {
+    state.file = file;
+    state.buffer = null;
+    state.peaks = null;
+    state.m4a = parsed;
+    state.mode = 'm4a';
+    state.base = baseName(file.name);
+
+    fileName.textContent = file.name;
+    var meta = [fmtSize(file.size), fmtTime(parsed.duration)];
+    if (parsed.sampleRate) meta.push((parsed.sampleRate / 1000).toFixed(1).replace('.', ',') + ' kHz');
+    if (parsed.channels) meta.push(parsed.channels === 1 ? 'mono' : parsed.channels + ' canali');
+    meta.push('M4A originale');
+    fileMeta.textContent = meta.join(' · ');
+
+    dropzone.classList.add('hidden');
+    fileInfo.classList.remove('hidden');
+    splitCard.classList.remove('hidden');
+    splitBtn.disabled = false;
+    setStatus('');
+    updateHint();
+    requestAnimationFrame(drawWave);
+  }
+
+  async function loadFile(file) {
+    if (!file || busy) return;
+
+    clearResults();
+    state.parts = [];
+    hideError();
+
+    if (!isAudio(file)) {
+      resetCurrent(true);
+      showError('Questo file non sembra un file audio.');
+      return;
+    }
+
+    state.file = null;
+    state.buffer = null;
+    state.peaks = null;
+    state.m4a = null;
+    state.mode = 'wav';
+    splitCard.classList.add('hidden');
+
+    fileName.textContent = file.name;
+    fileMeta.textContent = fmtSize(file.size) + ' · lettura in corso…';
+    dropzone.classList.add('hidden');
+    fileInfo.classList.remove('hidden');
+
+    var raw = null;
+    var parsed = null;
+    if (looksLikeMp4(file)) {
+      try {
+        raw = await file.arrayBuffer();
+        parsed = parseM4a(raw);
+        if (parsed) {
+          setupM4a(file, raw, parsed);
+          return;
+        }
+      } catch (e) {
+        parsed = null;
+      }
+    }
+
+    var duration = await probeDuration(file);
+    if (duration && duration > MAX_SECONDS) {
+      resetCurrent(true);
+      showError('Questo file dura ' + fmtTime(duration) + '. È troppo lungo per decodificarlo nel browser: serve troppa memoria. La divisione senza decodifica funziona con i file M4A. Per gli altri formati, taglia prima il file in blocchi sotto i 30 minuti (per esempio con Audacity o VLC).');
+      return;
+    }
+
+    try {
+      if (!audioCtx) {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) {} }
+
+      if (!raw) raw = await file.arrayBuffer();
+      var buffer = await audioCtx.decodeAudioData(raw);
+
+      state.file = file;
+      state.buffer = buffer;
+      state.base = baseName(file.name);
+      state.peaks = computePeaks(buffer, 1400);
+
+      fileName.textContent = file.name;
+      fileMeta.textContent = [
+        fmtSize(file.size),
+        fmtTime(buffer.duration),
+        (buffer.sampleRate / 1000).toFixed(1).replace('.', ',') + ' kHz',
+        buffer.numberOfChannels === 1 ? 'mono' : buffer.numberOfChannels + ' canali'
+      ].join(' · ');
+
+      dropzone.classList.add('hidden');
+      fileInfo.classList.remove('hidden');
+      splitCard.classList.remove('hidden');
+      splitBtn.disabled = false;
+      setStatus('');
+
+      updateHint();
+      requestAnimationFrame(drawWave);
+    } catch (err) {
+      resetCurrent(true);
+      showError('Non riesco a leggere questo file audio' + (duration ? ' (' + fmtTime(duration) + ')' : '') + '. Prova un altro formato (mp3, wav, ogg) o un file più corto.');
+    }
+  }
+
+  function showError(text) {
+    errorMsg.textContent = text;
+    errorMsg.className = 'status err';
+  }
+
+  function hideError() {
+    errorMsg.textContent = '';
+    errorMsg.className = 'status';
+  }
+
+  function resetCurrent(hideCards) {
+    revokeUrls();
+    state.file = null;
+    state.buffer = null;
+    state.peaks = null;
+    state.m4a = null;
+    state.mode = 'wav';
+    state.base = 'audio';
+    state.parts = [];
+    fileInput.value = '';
+    fileInfo.classList.add('hidden');
+    dropzone.classList.remove('hidden');
+    if (hideCards !== false) {
+      splitCard.classList.add('hidden');
+      resultCard.classList.add('hidden');
+      setStatus('');
+    }
+    partList.innerHTML = '';
+  }
+
+  /* ---------- forma d'onda ---------- */
+
+  function computePeaks(buffer, buckets) {
+    var chans = buffer.numberOfChannels;
+    var length = buffer.length;
+    var peaks = new Float32Array(buckets);
+    var step = Math.max(1, Math.floor(length / buckets));
+    for (var c = 0; c < chans; c++) {
+      var data = buffer.getChannelData(c);
+      for (var i = 0; i < buckets; i++) {
+        var start = i * step;
+        var end = Math.min(length, start + step);
+        var max = 0;
+        for (var j = start; j < end; j++) {
+          var v = data[j] < 0 ? -data[j] : data[j];
+          if (v > max) max = v;
+        }
+        if (max > peaks[i]) peaks[i] = max;
+      }
+    }
+    return peaks;
+  }
+
+  function drawM4aPlaceholder() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(160, canvas.clientWidth || 600);
+    var h = canvas.clientHeight || 120;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var mid = h / 2;
+    g.strokeStyle = 'rgba(34,211,238,.35)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, mid);
+    g.lineTo(w, mid);
+    g.stroke();
+    g.fillStyle = 'rgba(139,160,179,.85)';
+    g.font = '12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Divisione senza decodifica · qualità originale', w / 2, mid - 10);
+    var n = getCount();
+    g.strokeStyle = 'rgba(255,255,255,.5)';
+    g.setLineDash([4, 3]);
+    for (var i = 1; i < n; i++) {
+      var px = Math.round((w * i) / n) + 0.5;
+      g.beginPath();
+      g.moveTo(px, 4);
+      g.lineTo(px, h - 4);
+      g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
+  function drawWave() {
+    if (!state.peaks) {
+      if (state.m4a) drawM4aPlaceholder();
+      return;
+    }
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(160, canvas.clientWidth || 600);
+    var h = canvas.clientHeight || 120;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    var peaks = state.peaks;
+    var mid = h / 2;
+    var amp = h / 2 - 6;
+    var grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(103,232,249,.85)');
+    grad.addColorStop(1, 'rgba(34,211,238,.45)');
+    g.fillStyle = grad;
+
+    for (var x = 0; x < w; x++) {
+      var idx = Math.min(peaks.length - 1, Math.floor((x / w) * peaks.length));
+      var a = Math.pow(peaks[idx], 0.72) * amp;
+      if (a < 0.6) a = 0.6;
+      g.fillRect(x, mid - a, 1, a * 2);
+    }
+
+    g.strokeStyle = 'rgba(255,255,255,.12)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, mid);
+    g.lineTo(w, mid);
+    g.stroke();
+
+    var n = getCount();
+    g.strokeStyle = 'rgba(255,255,255,.5)';
+    g.setLineDash([4, 3]);
+    for (var i = 1; i < n; i++) {
+      var px = Math.round((w * i) / n) + 0.5;
+      g.beginPath();
+      g.moveTo(px, 4);
+      g.lineTo(px, h - 4);
+      g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
+  /* ---------- divisione ---------- */
+
+  function encodeWavRange(buffer, startFrame, endFrame) {
+    var channels = buffer.numberOfChannels;
+    var length = endFrame - startFrame;
+    var sampleRate = buffer.sampleRate;
+    var dataBytes = length * channels * 2;
+    var out = new ArrayBuffer(44 + dataBytes);
+    var view = new DataView(out);
+
+    function writeString(offset, text) {
+      for (var i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    }
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, dataBytes, true);
+
+    var source = [];
+    for (var c = 0; c < channels; c++) source.push(buffer.getChannelData(c));
+
+    var offset = 44;
+    for (var i = 0; i < length; i++) {
+      var src = startFrame + i;
+      for (var ch = 0; ch < channels; ch++) {
+        var s = source[ch][src];
+        if (s > 1) s = 1; else if (s < -1) s = -1;
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+    }
+
+    return new Blob([out], { type: 'audio/wav' });
+  }
+
+  /* ---------- divisione M4A senza decodifica ---------- */
+
+  function fourcc(view, off) {
+    return String.fromCharCode(view.getUint8(off), view.getUint8(off + 1), view.getUint8(off + 2), view.getUint8(off + 3));
+  }
+
+  function readU64(view, off) {
+    return view.getUint32(off, false) * 4294967296 + view.getUint32(off + 4, false);
+  }
+
+  function setU64(view, off, value) {
+    var hi = Math.floor(value / 4294967296);
+    view.setUint32(off, hi >>> 0, false);
+    view.setUint32(off + 4, (value - hi * 4294967296) >>> 0, false);
+  }
+
+  function parseBoxes(view, start, end, relaxed) {
+    var out = [];
+    var off = start;
+    while (off + 8 <= end) {
+      var size = view.getUint32(off, false);
+      var type = fourcc(view, off + 4);
+      var header = 8;
+      if (size === 1) {
+        if (off + 16 > end) return null;
+        size = readU64(view, off + 8);
+        header = 16;
+      } else if (size === 0) {
+        size = end - off;
+      }
+      if (size < header || off + size > end) return null;
+      out.push({ type: type, start: off, size: size, header: header, pstart: off + header, pend: off + size });
+      off += size;
+    }
+    if (!relaxed && off !== end) return null;
+    return out;
+  }
+
+  function findBox(list, type) {
+    for (var i = 0; i < list.length; i++) if (list[i].type === type) return list[i];
+    return null;
+  }
+
+  function parseM4a(raw) {
+    if (!raw || raw.byteLength < 32) return null;
+    var view = new DataView(raw);
+    var top = parseBoxes(view, 0, raw.byteLength, true);
+    if (!top) return null;
+    var ftyp = findBox(top, 'ftyp');
+    var moov = findBox(top, 'moov');
+    if (!ftyp || !moov || findBox(top, 'moof')) return null;
+
+    var moovKids = parseBoxes(view, moov.pstart, moov.pend, false);
+    if (!moovKids) return null;
+    var mvhd = findBox(moovKids, 'mvhd');
+    if (!mvhd) return null;
+    var mvhdV = view.getUint8(mvhd.pstart);
+    var movieTimescale = view.getUint32(mvhd.pstart + (mvhdV === 1 ? 20 : 12), false);
+    if (!movieTimescale) return null;
+
+    var traks = moovKids.filter(function (b) { return b.type === 'trak'; });
+    if (traks.length !== 1) return null;
+    var trak = traks[0];
+    var trakKids = parseBoxes(view, trak.pstart, trak.pend, false);
+    if (!trakKids) return null;
+    var tkhd = findBox(trakKids, 'tkhd');
+    var mdia = findBox(trakKids, 'mdia');
+    if (!mdia) return null;
+    var mdiaKids = parseBoxes(view, mdia.pstart, mdia.pend, false);
+    if (!mdiaKids) return null;
+    var hdlr = findBox(mdiaKids, 'hdlr');
+    var mdhd = findBox(mdiaKids, 'mdhd');
+    var minf = findBox(mdiaKids, 'minf');
+    if (!hdlr || !mdhd || !minf || fourcc(view, hdlr.pstart + 8) !== 'soun') return null;
+    var mdhdV = view.getUint8(mdhd.pstart);
+    var mediaTimescale = view.getUint32(mdhd.pstart + (mdhdV === 1 ? 20 : 12), false);
+    if (!mediaTimescale) return null;
+
+    var minfKids = parseBoxes(view, minf.pstart, minf.pend, false);
+    if (!minfKids) return null;
+    var stbl = findBox(minfKids, 'stbl');
+    if (!stbl) return null;
+    var stblKids = parseBoxes(view, stbl.pstart, stbl.pend, false);
+    if (!stblKids) return null;
+
+    var stsd = findBox(stblKids, 'stsd');
+    var sttsBox = findBox(stblKids, 'stts');
+    var stscBox = findBox(stblKids, 'stsc');
+    var stszBox = findBox(stblKids, 'stsz');
+    var stcoBox = findBox(stblKids, 'stco');
+    var co64Box = findBox(stblKids, 'co64');
+    var stssBox = findBox(stblKids, 'stss');
+    if (!stsd || !sttsBox || !stscBox || !stszBox || !(stcoBox || co64Box) || findBox(stblKids, 'stz2')) return null;
+
+    var channels = 0, sampleRate = 0;
+    var entryCount = view.getUint32(stsd.pstart + 4, false);
+    if (entryCount < 1) return null;
+    var entry = stsd.pstart + 8;
+    if (entry + 36 > stsd.pend) return null;
+    var entrySize = view.getUint32(entry, false);
+    if (entrySize < 36 || entry + entrySize > stsd.pend) return null;
+    channels = view.getUint16(entry + 8 + 16, false);
+    sampleRate = view.getUint32(entry + 8 + 24, false) >>> 16;
+
+    var i, o;
+    var sttsCount = view.getUint32(sttsBox.pstart + 4, false);
+    if (sttsBox.pstart + 8 + sttsCount * 8 > sttsBox.pend) return null;
+    var stts = [];
+    var totalStts = 0;
+    for (i = 0; i < sttsCount; i++) {
+      o = sttsBox.pstart + 8 + i * 8;
+      var c = view.getUint32(o, false), d = view.getUint32(o + 4, false);
+      if (!c) continue;
+      stts.push({ count: c, delta: d });
+      totalStts += c;
+    }
+
+    var stscCount = view.getUint32(stscBox.pstart + 4, false);
+    if (!stscCount || stscBox.pstart + 8 + stscCount * 12 > stscBox.pend) return null;
+    var stsc = [];
+    for (i = 0; i < stscCount; i++) {
+      o = stscBox.pstart + 8 + i * 12;
+      stsc.push({ firstChunk: view.getUint32(o, false), spc: view.getUint32(o + 4, false), sdi: view.getUint32(o + 8, false) });
+    }
+    if (stsc[0].firstChunk !== 1) return null;
+    for (i = 1; i < stsc.length; i++) if (stsc[i].firstChunk <= stsc[i - 1].firstChunk) return null;
+
+    var constantSize = view.getUint32(stszBox.pstart + 4, false);
+    var sampleCount = view.getUint32(stszBox.pstart + 8, false);
+    if (!sampleCount || sampleCount !== totalStts) return null;
+    var sampleSizes = null;
+    if (constantSize === 0) {
+      if (stszBox.pstart + 12 + sampleCount * 4 > stszBox.pend) return null;
+      sampleSizes = new Uint32Array(sampleCount);
+      for (i = 0; i < sampleCount; i++) sampleSizes[i] = view.getUint32(stszBox.pstart + 12 + i * 4, false);
+    }
+
+    var offBox = stcoBox || co64Box;
+    var chunkCount = view.getUint32(offBox.pstart + 4, false);
+    if (!chunkCount || sampleCount < 2) return null;
+    var entryBytes = stcoBox ? 4 : 8;
+    if (offBox.pstart + 8 + chunkCount * entryBytes > offBox.pend) return null;
+    var chunkOffsets = [];
+    for (i = 0; i < chunkCount; i++) {
+      o = offBox.pstart + 8 + i * entryBytes;
+      chunkOffsets.push(stcoBox ? view.getUint32(o, false) : readU64(view, o));
+    }
+
+    var chunks = [];
+    var chunkSpc = new Uint32Array(chunkCount);
+    var chunkSdi = new Uint32Array(chunkCount);
+    var sIdx = 0, scIdx = 0;
+    for (var ci = 0; ci < chunkCount; ci++) {
+      var chunkNo = ci + 1;
+      while (scIdx + 1 < stsc.length && stsc[scIdx + 1].firstChunk <= chunkNo) scIdx++;
+      var spc = stsc[scIdx].spc;
+      if (!spc || sIdx + spc > sampleCount) return null;
+      var bytes = 0;
+      if (constantSize) bytes = spc * constantSize;
+      else for (i = 0; i < spc; i++) bytes += sampleSizes[sIdx + i];
+      chunks.push({ firstSample: sIdx, sampleCount: spc, offset: chunkOffsets[ci], byteLength: bytes });
+      chunkSpc[ci] = spc;
+      chunkSdi[ci] = stsc[scIdx].sdi;
+      sIdx += spc;
+    }
+    if (sIdx !== sampleCount) return null;
+
+    var mdats = top.filter(function (b) { return b.type === 'mdat' && b.pend > b.pstart; });
+    var mdat = null;
+    for (var mi = 0; mi < mdats.length && !mdat; mi++) {
+      var ok = true;
+      for (i = 0; i < chunks.length; i++) {
+        if (chunks[i].offset < mdats[mi].pstart || chunks[i].offset + chunks[i].byteLength > mdats[mi].pend) { ok = false; break; }
+      }
+      if (ok) mdat = mdats[mi];
+    }
+    if (!mdat) return null;
+
+    var stss = null;
+    if (stssBox) {
+      var sc = view.getUint32(stssBox.pstart + 4, false);
+      if (stssBox.pstart + 8 + sc * 4 > stssBox.pend) return null;
+      stss = [];
+      for (i = 0; i < sc; i++) stss.push(view.getUint32(stssBox.pstart + 8 + i * 4, false));
+    }
+
+    var mediaDuration = 0;
+    for (i = 0; i < stts.length; i++) mediaDuration += stts[i].count * stts[i].delta;
+    var duration = mediaDuration / mediaTimescale;
+    if (!(duration > 0) || !isFinite(duration)) return null;
+
+    var timePrefix = new Float64Array(sampleCount + 1);
+    var tpos = 0, si = 0;
+    for (i = 0; i < stts.length; i++) {
+      for (var tj = 0; tj < stts[i].count; tj++) {
+        tpos += stts[i].delta;
+        si++;
+        timePrefix[si] = tpos;
+      }
+    }
+    var bytePrefix = new Float64Array(sampleCount + 1);
+    for (i = 0; i < sampleCount; i++) {
+      bytePrefix[i + 1] = bytePrefix[i] + (constantSize || sampleSizes[i]);
+    }
+
+    return {
+      raw: raw, view: view, ftyp: ftyp, moov: moov, moovKids: moovKids, mvhd: mvhd,
+      trak: trak, trakKids: trakKids, tkhd: tkhd, mdia: mdia, mdiaKids: mdiaKids, mdhd: mdhd,
+      minf: minf, minfKids: minfKids, stbl: stbl, stblKids: stblKids,
+      movieTimescale: movieTimescale, mediaTimescale: mediaTimescale, mediaDuration: mediaDuration,
+      stts: stts, stsc: stsc, stss: stss, constantSize: constantSize, sampleSizes: sampleSizes,
+      chunkCount: chunkCount, sampleCount: sampleCount, chunks: chunks, chunkSpc: chunkSpc, chunkSdi: chunkSdi,
+      timePrefix: timePrefix, bytePrefix: bytePrefix,
+      duration: duration, channels: channels, sampleRate: sampleRate
+    };
+  }
+
+  function concatBytes(parts) {
+    var total = 0, i;
+    for (i = 0; i < parts.length; i++) total += parts[i].length;
+    var out = new Uint8Array(total);
+    var pos = 0;
+    for (i = 0; i < parts.length; i++) { out.set(parts[i], pos); pos += parts[i].length; }
+    return out;
+  }
+
+  function makeBox(type, payload) {
+    var out = new Uint8Array(8 + payload.length);
+    var dv = new DataView(out.buffer);
+    dv.setUint32(0, out.length, false);
+    for (var i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(payload, 8);
+    return out;
+  }
+
+  function rawBox(raw, b) {
+    return new Uint8Array(raw, b.start, b.size);
+  }
+
+  function sliceStts(stts, s0, s1) {
+    var out = [];
+    var pos = 0;
+    for (var i = 0; i < stts.length; i++) {
+      var e = pos + stts[i].count;
+      var lo = Math.max(pos, s0), hi = Math.min(e, s1);
+      if (hi > lo) {
+        if (out.length && out[out.length - 1].delta === stts[i].delta) out[out.length - 1].count += hi - lo;
+        else out.push({ count: hi - lo, delta: stts[i].delta });
+      }
+      pos = e;
+      if (pos >= s1) break;
+    }
+    return out;
+  }
+
+  function buildSttsBox(list) {
+    var payload = new Uint8Array(8 + list.length * 8);
+    var dv = new DataView(payload.buffer);
+    dv.setUint32(4, list.length, false);
+    for (var i = 0; i < list.length; i++) {
+      dv.setUint32(8 + i * 8, list[i].count, false);
+      dv.setUint32(12 + i * 8, list[i].delta, false);
+    }
+    return makeBox('stts', payload);
+  }
+
+  function buildStscBox(entries) {
+    var payload = new Uint8Array(8 + entries.length * 12);
+    var dv = new DataView(payload.buffer);
+    dv.setUint32(4, entries.length, false);
+    for (var i = 0; i < entries.length; i++) {
+      var o = 8 + i * 12;
+      dv.setUint32(o, entries[i].firstChunk, false);
+      dv.setUint32(o + 4, entries[i].spc, false);
+      dv.setUint32(o + 8, entries[i].sdi, false);
+    }
+    return makeBox('stsc', payload);
+  }
+
+  function buildStszBox(constantSize, sampleSizes, s0, s1) {
+    var count = s1 - s0;
+    var payload = new Uint8Array(12 + (constantSize ? 0 : count * 4));
+    var dv = new DataView(payload.buffer);
+    dv.setUint32(4, constantSize, false);
+    dv.setUint32(8, count, false);
+    if (!constantSize) {
+      for (var i = 0; i < count; i++) dv.setUint32(12 + i * 4, sampleSizes[s0 + i], false);
+    }
+    return makeBox('stsz', payload);
+  }
+
+  function buildChunkOffsetBox(offsets, useCo64) {
+    var entrySize = useCo64 ? 8 : 4;
+    var payload = new Uint8Array(8 + offsets.length * entrySize);
+    var dv = new DataView(payload.buffer);
+    dv.setUint32(4, offsets.length, false);
+    for (var i = 0; i < offsets.length; i++) {
+      if (useCo64) setU64(dv, 8 + i * 8, offsets[i]);
+      else dv.setUint32(8 + i * 4, offsets[i], false);
+    }
+    return makeBox(useCo64 ? 'co64' : 'stco', payload);
+  }
+
+  function buildStssBox(entries) {
+    var payload = new Uint8Array(8 + entries.length * 4);
+    var dv = new DataView(payload.buffer);
+    dv.setUint32(4, entries.length, false);
+    for (var i = 0; i < entries.length; i++) dv.setUint32(8 + i * 4, entries[i], false);
+    return makeBox('stss', payload);
+  }
+
+  function buildPartMoov(raw, view, parsed, s0, s1, sttsSlice, mediaDuration, movieDuration, newChunks, offsets, useCo64) {
+    function patched(b, value, is64, fieldPos) {
+      var out = new Uint8Array(raw, b.start, b.size).slice();
+      var dv = new DataView(out.buffer);
+      var at = b.header + fieldPos;
+      if (is64) setU64(dv, at, value);
+      else dv.setUint32(at, value >>> 0, false);
+      return out;
+    }
+
+    function rebuildStblChild(k) {
+      if (k.type === 'stts') return buildSttsBox(sttsSlice);
+      if (k.type === 'stsc') {
+        var entries = [];
+        var prev = null;
+        for (var c = 0; c < newChunks.length; c++) {
+          var spc = newChunks[c].sampleCount;
+          var sdi = newChunks[c].sdi;
+          if (prev && prev.spc === spc && prev.sdi === sdi) continue;
+          prev = { firstChunk: c + 1, spc: spc, sdi: sdi };
+          entries.push(prev);
+        }
+        return buildStscBox(entries);
+      }
+      if (k.type === 'stsz') return buildStszBox(parsed.constantSize, parsed.sampleSizes, s0, s1);
+      if (k.type === 'stco' || k.type === 'co64') return buildChunkOffsetBox(offsets, useCo64);
+      if (k.type === 'stss') {
+        if (!parsed.stss) return rawBox(raw, k);
+        var list = [];
+        for (var i = 0; i < parsed.stss.length; i++) {
+          var num = parsed.stss[i];
+          if (num > s0 && num <= s1) list.push(num - s0);
+        }
+        if (!list.length) return null;
+        return buildStssBox(list);
+      }
+      return rawBox(raw, k);
+    }
+
+    function rebuild(b, flags) {
+      var i, k, parts;
+      if (b.type === 'moov') {
+        parts = [];
+        for (i = 0; i < parsed.moovKids.length; i++) {
+          k = parsed.moovKids[i];
+          parts.push(rebuild(k, { trak: k === parsed.trak, mdia: false }));
+        }
+        return makeBox('moov', concatBytes(parts));
+      }
+      if (b.type === 'trak') {
+        if (!flags.trak) return rawBox(raw, b);
+        parts = [];
+        for (i = 0; i < parsed.trakKids.length; i++) {
+          k = parsed.trakKids[i];
+          parts.push(rebuild(k, { trak: true, mdia: k === parsed.mdia }));
+        }
+        return makeBox('trak', concatBytes(parts));
+      }
+      if (b.type === 'mdia') {
+        parts = [];
+        for (i = 0; i < parsed.mdiaKids.length; i++) {
+          k = parsed.mdiaKids[i];
+          parts.push(rebuild(k, { trak: true, mdia: true, minf: k === parsed.minf }));
+        }
+        return makeBox('mdia', concatBytes(parts));
+      }
+      if (b.type === 'minf') {
+        parts = [];
+        for (i = 0; i < parsed.minfKids.length; i++) {
+          k = parsed.minfKids[i];
+          parts.push(rebuild(k, { trak: true, mdia: true, minf: true, stbl: k === parsed.stbl }));
+        }
+        return makeBox('minf', concatBytes(parts));
+      }
+      if (b.type === 'stbl') {
+        parts = [];
+        for (i = 0; i < parsed.stblKids.length; i++) {
+          var built = rebuildStblChild(parsed.stblKids[i]);
+          if (built) parts.push(built);
+        }
+        return makeBox('stbl', concatBytes(parts));
+      }
+      if (b === parsed.mvhd) {
+        var mv = view.getUint8(b.pstart);
+        return patched(b, movieDuration, mv === 1, mv === 1 ? 24 : 16);
+      }
+      if (b === parsed.tkhd) {
+        var tv = view.getUint8(b.pstart);
+        return patched(b, movieDuration, tv === 1, tv === 1 ? 28 : 20);
+      }
+      if (b === parsed.mdhd) {
+        var hv = view.getUint8(b.pstart);
+        return patched(b, mediaDuration, hv === 1, hv === 1 ? 24 : 16);
+      }
+      return rawBox(raw, b);
+    }
+
+    return rebuild(parsed.moov, {});
+  }
+
+  function cutSampleByTime(timePrefix, sampleCount, target, minS, maxS) {
+    var lo = minS, hi = maxS;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (timePrefix[mid] < target) lo = mid + 1;
+      else hi = mid;
+    }
+    var best = lo;
+    if (lo > minS && Math.abs(timePrefix[lo - 1] - target) <= Math.abs(timePrefix[lo] - target)) best = lo - 1;
+    if (best < minS) best = minS;
+    if (best > maxS) best = maxS;
+    return best;
+  }
+
+  async function splitM4a() {
+    var parsed = state.m4a;
+    if (!parsed || busy) return;
+    busy = true;
+    splitBtn.disabled = true;
+    clearResults();
+
+    var raw = parsed.raw;
+    var view = parsed.view;
+    var n = getCount();
+    var totalSamples = parsed.sampleCount;
+
+    try {
+      var cuts = [0];
+      for (var k = 1; k < n; k++) {
+        var target = parsed.mediaDuration * k / n;
+        var minS = cuts[cuts.length - 1] + 1;
+        var maxS = totalSamples - (n - k);
+        cuts.push(cutSampleByTime(parsed.timePrefix, totalSamples, target, minS, maxS));
+      }
+      cuts.push(totalSamples);
+
+      var bytePrefix = parsed.bytePrefix;
+      var ftypBytes = rawBox(raw, parsed.ftyp);
+      var parts = [];
+      var chunkPtr = 0;
+
+      for (var i = 0; i < n; i++) {
+        setStatus('Creazione parte ' + (i + 1) + ' di ' + n + '…');
+        await tick();
+
+        var s0 = cuts[i], s1 = cuts[i + 1];
+        var sttsSlice = sliceStts(parsed.stts, s0, s1);
+        var mediaDuration = Math.round(parsed.timePrefix[s1] - parsed.timePrefix[s0]);
+        var movieDuration = Math.round(mediaDuration * parsed.movieTimescale / parsed.mediaTimescale);
+
+        while (chunkPtr < parsed.chunks.length && parsed.chunks[chunkPtr].firstSample + parsed.chunks[chunkPtr].sampleCount <= s0) chunkPtr++;
+        var newChunks = [];
+        var dataViews = [];
+        var totalBytes = 0;
+        for (var ci = chunkPtr; ci < parsed.chunks.length; ci++) {
+          var chunk = parsed.chunks[ci];
+          if (chunk.firstSample >= s1) break;
+          var a = Math.max(chunk.firstSample, s0);
+          var b = Math.min(chunk.firstSample + chunk.sampleCount, s1);
+          if (b <= a) continue;
+          var startOffset = chunk.offset + (bytePrefix[a] - bytePrefix[chunk.firstSample]);
+          var byteLength = bytePrefix[b] - bytePrefix[a];
+          newChunks.push({ sampleCount: b - a, sdi: parsed.chunkSdi[ci], offset: startOffset, byteLength: byteLength });
+          if (byteLength) dataViews.push(new Uint8Array(raw, startOffset, byteLength));
+          totalBytes += byteLength;
+        }
+
+        var headerLen = (16 + totalBytes > 4294967295) ? 16 : 8;
+        var zeros = [];
+        for (var z = 0; z < newChunks.length; z++) zeros.push(0);
+
+        var useCo64 = false;
+        var moov = buildPartMoov(raw, view, parsed, s0, s1, sttsSlice, mediaDuration, movieDuration, newChunks, zeros, false);
+        var base = ftypBytes.length + moov.length + headerLen;
+        if (base + totalBytes > 4294967295) {
+          useCo64 = true;
+          moov = buildPartMoov(raw, view, parsed, s0, s1, sttsSlice, mediaDuration, movieDuration, newChunks, zeros, true);
+          base = ftypBytes.length + moov.length + headerLen;
+        }
+
+        var newOffsets = [];
+        var cursor = base;
+        for (var oi = 0; oi < newChunks.length; oi++) {
+          newOffsets.push(cursor);
+          cursor += newChunks[oi].byteLength;
+        }
+        moov = buildPartMoov(raw, view, parsed, s0, s1, sttsSlice, mediaDuration, movieDuration, newChunks, newOffsets, useCo64);
+
+        var mdatHeader = new Uint8Array(headerLen);
+        var hdv = new DataView(mdatHeader.buffer);
+        mdatHeader[4] = 109; mdatHeader[5] = 100; mdatHeader[6] = 97; mdatHeader[7] = 116;
+        if (headerLen === 16) {
+          hdv.setUint32(0, 1, false);
+          setU64(hdv, 8, 16 + totalBytes);
+        } else {
+          hdv.setUint32(0, 8 + totalBytes, false);
+        }
+
+        var blob = new Blob([ftypBytes, moov, mdatHeader].concat(dataViews), { type: 'audio/mp4' });
+        var name = state.base + '-parte-' + pad(i + 1) + '-di-' + pad(n) + '.m4a';
+        var url = URL.createObjectURL(blob);
+        state.urls.push(url);
+        parts.push({ name: name, blob: blob, url: url });
+      }
+
+      state.parts = parts;
+      renderResults();
+      resultCard.classList.remove('hidden');
+      resultTitle.textContent = n + ' parti pronte';
+      setStatus('Fatto. Scarica le parti qui sotto.', 'ok');
+      if (resultCard.scrollIntoView) {
+        resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      setStatus('Errore durante la divisione: ' + (err && err.message ? err.message : 'memoria insufficiente') + '.', 'err');
+    } finally {
+      busy = false;
+      splitBtn.disabled = false;
+    }
+  }
+
+  async function split() {
+    if (busy) return;
+    if (state.mode === 'm4a' && state.m4a) { await splitM4a(); return; }
+    if (!state.buffer) return;
+    busy = true;
+    splitBtn.disabled = true;
+    clearResults();
+
+    var buffer = state.buffer;
+    var total = buffer.length;
+    var n = getCount();
+    var parts = [];
+    var errors = null;
+
+    try {
+      for (var i = 0; i < n; i++) {
+        var start = Math.round((total * i) / n);
+        var end = Math.round((total * (i + 1)) / n);
+        setStatus('Creazione parte ' + (i + 1) + ' di ' + n + '…');
+        await tick();
+
+        var blob = encodeWavRange(buffer, start, end);
+        var name = state.base + '-parte-' + pad(i + 1) + '-di-' + pad(n) + '.wav';
+        var url = URL.createObjectURL(blob);
+        state.urls.push(url);
+        parts.push({ name: name, blob: blob, url: url });
+      }
+
+      state.parts = parts;
+      renderResults();
+      resultCard.classList.remove('hidden');
+      resultTitle.textContent = n + ' parti pronte';
+      setStatus('Fatto. Scarica le parti qui sotto.', 'ok');
+      if (resultCard.scrollIntoView) {
+        resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      errors = err;
+      setStatus('Errore durante la divisione: ' + (err && err.message ? err.message : 'memoria insufficiente') + '.', 'err');
+    } finally {
+      busy = false;
+      splitBtn.disabled = false;
+    }
+    return errors;
+  }
+
+  function renderResults() {
+    partList.innerHTML = '';
+    state.parts.forEach(function (part, i) {
+      var li = document.createElement('li');
+
+      var num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(i + 1);
+
+      var name = document.createElement('span');
+      name.className = 'pname';
+      name.title = part.name;
+      name.textContent = part.name;
+
+      var size = document.createElement('span');
+      size.className = 'psize';
+      size.textContent = fmtSize(part.blob.size);
+
+      var link = document.createElement('a');
+      link.className = 'dl';
+      link.href = part.url;
+      link.download = part.name;
+      link.textContent = 'Scarica';
+
+      li.appendChild(num);
+      li.appendChild(name);
+      li.appendChild(size);
+      li.appendChild(link);
+      partList.appendChild(li);
+    });
+    downloadAll.classList.toggle('hidden', state.parts.length < 2);
+  }
+
+  function clearResults() {
+    revokeUrls();
+    state.parts = [];
+    partList.innerHTML = '';
+    resultCard.classList.add('hidden');
+  }
+
+  function revokeUrls() {
+    state.urls.forEach(function (url) {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+    });
+    state.urls = [];
+  }
+
+  function updateHint() {
+    if (state.mode === 'm4a' && state.m4a) {
+      var nm = getCount();
+      var perM = state.m4a.duration / nm;
+      var perMText = perM < 10 ? (perM.toFixed(1).replace('.', ',') + ' s') : fmtTime(perM);
+      hint.textContent = nm + ' parti da circa ' + perMText + ' ciascuna · M4A originale, qualità invariata, senza decodifica';
+      return;
+    }
+    if (!state.buffer) { hint.textContent = ''; return; }
+    var n = getCount();
+    var per = state.buffer.duration / n;
+    var perText = per < 10 ? (per.toFixed(1).replace('.', ',') + ' s') : fmtTime(per);
+    var text = n + ' parti da circa ' + perText + ' ciascuna · uscita WAV 16 bit';
+    if (state.buffer.duration > 1800) {
+      text += ' · file lungo: l\'elaborazione può richiedere tempo e memoria';
+    }
+    hint.textContent = text;
+  }
+
+  /* ---------- eventi ---------- */
+
+  dropzone.addEventListener('click', chooseFile);
+  dropzone.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseFile(); }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (type) {
+    dropzone.addEventListener(type, function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.add('drag');
+    });
+  });
+  ['dragleave', 'dragend'].forEach(function (type) {
+    dropzone.addEventListener(type, function (e) {
+      e.preventDefault();
+      dropzone.classList.remove('drag');
+    });
+  });
+  dropzone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    dropzone.classList.remove('drag');
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length) loadFile(files[0]);
+  });
+
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files && fileInput.files[0]) loadFile(fileInput.files[0]);
+  });
+
+  resetBtn.addEventListener('click', function () { resetCurrent(true); });
+
+  minus.addEventListener('click', function () {
+    countInput.value = Math.max(2, getCount() - 1);
+    updateHint();
+    drawWave();
+  });
+  plus.addEventListener('click', function () {
+    countInput.value = Math.min(50, getCount() + 1);
+    updateHint();
+    drawWave();
+  });
+  countInput.addEventListener('input', updateHint);
+  countInput.addEventListener('change', function () {
+    countInput.value = getCount();
+    updateHint();
+    drawWave();
+  });
+
+  splitBtn.addEventListener('click', split);
+
+  downloadAll.addEventListener('click', async function () {
+    for (var i = 0; i < state.parts.length; i++) {
+      var part = state.parts[i];
+      var a = document.createElement('a');
+      a.href = part.url;
+      a.download = part.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise(function (r) { setTimeout(r, 350); });
+    }
+    setStatus('Download avviati. Il browser potrebbe chiedere il permesso per più file.', 'ok');
+  });
+
+  var rafId = 0;
+  window.addEventListener('resize', function () {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(drawWave);
+  });
+
+  updateHint();
+})();
+</script>
+</body>
+</html>
